@@ -1,0 +1,31 @@
+schema_version = "1.0.0"
+
+id = "pollinations_blender"
+version = "1.0.0"
+name = "Pollinations for Blender"
+tagline = "Generate textures, references and HDRIs with Pollinations"
+maintainer = "minecraftgamefz-dev <minecraftgamefz@gmail.com>"
+type = "add-on"
+
+website = "https://github.com/minecraftgamefz-dev/pollinations-blender"
+tags = ["Material", "Node", "Texturing"]
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+copyright = [
+  "2026 minecraftgamefz-dev",
+]
+
+[permissions]
+network = "Generate images with the Pollinations API"
+files = "Save generated images to a folder you choose"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "tests/",
+]
