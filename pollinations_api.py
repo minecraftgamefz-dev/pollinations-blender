@@ -89,20 +89,33 @@ def _request(url, api_key=None, payload=None, timeout=180, opener=None):
         headers["Content-Type"] = "application/json"
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
-    request = urllib.request.Request(url, data=data, headers=headers)
     open_fn = opener or urllib.request.urlopen
+    # Downloads can drop mid-body (IncompleteRead) on flaky connections,
+    # so resume GETs with Range requests and retry transient failures.
+    body = b""
     last_exc = None
-    # Image downloads are large and connections do drop mid-body
-    # (IncompleteRead), so retry once on transient network failures.
-    for _attempt in range(2):
+    for _attempt in range(6):
+        req_headers = dict(headers)
+        if body:
+            req_headers["Range"] = "bytes=%d-" % len(body)
+        request = urllib.request.Request(url, data=data, headers=req_headers)
         try:
             with open_fn(request, timeout=timeout) as response:
-                return response.status, response.headers, response.read()
+                chunk = response.read()
+                if body and response.status == 200:
+                    body = chunk  # server ignored the Range header
+                else:
+                    body += chunk
+                return response.status, response.headers, body
         except urllib.error.HTTPError as exc:
-            body = exc.read() if hasattr(exc, "read") else b""
-            raise PollinationsError(_error_message(exc.code, body)) from exc
+            err_body = exc.read() if hasattr(exc, "read") else b""
+            raise PollinationsError(
+                _error_message(exc.code, err_body)) from exc
         except (urllib.error.URLError, http.client.HTTPException,
                 TimeoutError, OSError) as exc:
+            if payload is None and isinstance(
+                    exc, http.client.IncompleteRead):
+                body += exc.partial or b""
             last_exc = exc
     raise PollinationsError("Network error: %s" % last_exc) from last_exc
 
