@@ -4,6 +4,7 @@ Run:  python3 -m unittest discover -s tests -v
 All network access is mocked; nothing is generated and no Pollen spent.
 """
 
+import http.client
 import io
 import json
 import os
@@ -94,6 +95,35 @@ class ImageRequestTests(unittest.TestCase):
         with self.assertRaises(api.PollinationsError) as ctx:
             api.generate_image("sk_test", "oak", opener=_open)
         self.assertIn("Not enough Pollen", str(ctx.exception))
+
+    def test_dropped_download_resumes_with_range(self):
+        png = b"\x89PNG\r\n\x1a\nfake-image-bytes"
+        attempts = []
+
+        class DroppingResponse(FakeResponse):
+            def read(self):
+                raise http.client.IncompleteRead(png[:8], len(png) - 8)
+
+        def _open(request, timeout=None):
+            attempts.append(request)
+            if len(attempts) == 1:
+                return DroppingResponse(b"", "image/png")
+            return FakeResponse(png[8:], "image/png", status=206)
+
+        body, _ctype = api.generate_image("sk_test", "oak", opener=_open)
+        self.assertEqual(body, png)
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[1].get_header("Range"), "bytes=8-")
+
+    def test_repeated_dropped_download_is_a_clean_error(self):
+        class DroppingResponse(FakeResponse):
+            def read(self):
+                raise http.client.IncompleteRead(b"partial", 100)
+
+        with self.assertRaises(api.PollinationsError) as ctx:
+            api.generate_image("sk_test", "oak", opener=opener_returning(
+                DroppingResponse(b"", "image/png")))
+        self.assertIn("Network error", str(ctx.exception))
 
 
 class DeviceFlowTests(unittest.TestCase):
