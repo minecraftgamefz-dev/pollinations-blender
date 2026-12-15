@@ -8,7 +8,7 @@ maintainer = "minecraftgamefz-dev <minecraftgamefz@gmail.com>"
 type = "add-on"
 
 website = "https://github.com/minecraftgamefz-dev/pollinations-blender"
-tags = ["Material", "Node", "Texturing"]
+tags = ["Material", "Node"]
 
 blender_version_min = "4.2.0"
 
