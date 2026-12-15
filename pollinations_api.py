@@ -10,6 +10,7 @@ charged to their own balance. An App Key (client_id) is optional; when
 one is configured it is sent for attribution.
 """
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -90,14 +91,20 @@ def _request(url, api_key=None, payload=None, timeout=180, opener=None):
         headers["Authorization"] = "Bearer " + api_key
     request = urllib.request.Request(url, data=data, headers=headers)
     open_fn = opener or urllib.request.urlopen
-    try:
-        with open_fn(request, timeout=timeout) as response:
-            return response.status, response.headers, response.read()
-    except urllib.error.HTTPError as exc:
-        body = exc.read() if hasattr(exc, "read") else b""
-        raise PollinationsError(_error_message(exc.code, body)) from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise PollinationsError("Network error: %s" % exc) from exc
+    last_exc = None
+    # Image downloads are large and connections do drop mid-body
+    # (IncompleteRead), so retry once on transient network failures.
+    for _attempt in range(2):
+        try:
+            with open_fn(request, timeout=timeout) as response:
+                return response.status, response.headers, response.read()
+        except urllib.error.HTTPError as exc:
+            body = exc.read() if hasattr(exc, "read") else b""
+            raise PollinationsError(_error_message(exc.code, body)) from exc
+        except (urllib.error.URLError, http.client.HTTPException,
+                TimeoutError, OSError) as exc:
+            last_exc = exc
+    raise PollinationsError("Network error: %s" % last_exc) from last_exc
 
 
 def _error_message(status, body):
