@@ -182,7 +182,9 @@ class POLLINATIONS_OT_generate(Operator):
             "height": height,
             "seed": props.seed,
             "mode": props.mode,
-            "output_dir": bpy.path.abspath(prefs.output_dir),
+            # bpy.path.abspath keeps a leading ~, so expand it ourselves
+            # or the default ~/Pictures/... fails on macOS/Windows.
+            "output_dir": os.path.expanduser(bpy.path.abspath(prefs.output_dir)),
         }
         _set_status("Generating (%s)..." % model, busy="generate")
         _start_worker(_generate_worker, job)
